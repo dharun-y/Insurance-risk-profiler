@@ -16,7 +16,7 @@ Traditional auto insurance pricing relies on static actuarial tables, historical
 
 1. Ingests live atmospheric conditions (visibility, wind velocity, precipitation, temperature) for any global city via **OpenWeatherMap API**.
 2. Combines environmental hazards with driver behavioral telematics (driver age, past accident history).
-3. Evaluates composite risk through an in-memory **RandomForestRegressor** ($R^2 > 0.88$).
+3. Evaluates composite risk through an in-memory **RandomForestRegressor** ($R^2 = 0.91$, $\text{MAE} = 3.96$).
 4. Computes actuarial risk-adjusted dynamic premiums with explainable multi-factor attribution.
 5. Issues automated underwriting decisions (`Auto-Bind`, `Conditional Approval`, `Underwriting Review`, `Restricted Coverage`).
 6. Provides an **offline scenario simulator** for testing extreme climate hazards (blizzards, hurricanes, heatwaves, zero-visibility fog).
@@ -111,16 +111,16 @@ Traditional auto insurance pricing relies on static actuarial tables, historical
 
 The dynamic hazard index $H \in [0, 100]$ is computed using domain-grounded non-linear risk attribution:
 
-$$H = \min\left(100, \, R_{\text{age}} + R_{\text{accidents}} + R_{\text{visibility}} + R_{\text{wind}} + R_{\text{temp}} + R_{\text{rain}} + \epsilon\right)$$
+$$H = \text{clamp}\left(R_{\text{age}} + R_{\text{accidents}} + R_{\text{visibility}} + R_{\text{wind}} + R_{\text{temp}} + R_{\text{rain}} + \epsilon, \, 0, \, 100\right)$$
 
 Where:
 - **$R_{\text{age}}$**: $+25$ points for $<25$ yrs, $+15$ points for $>65$ yrs, $0$ otherwise.
 - **$R_{\text{accidents}}$**: $+8 \times N_{\text{accidents}}$ (prior loss history loading).
-- **$R_{\text{visibility}}$**: $\operatorname{clamp}\left(100 - \frac{V_{\text{meters}}}{100}, \, 0, \, 40\right)$.
-- **$R_{\text{wind}}$**: $\operatorname{clamp}\left(\frac{W_{\text{km/h}}}{3}, \, 0, \, 20\right)$.
+- **$R_{\text{visibility}}$**: $\text{clamp}\left(100 - \frac{V_{\text{meters}}}{100}, \, 0, \, 40\right)$.
+- **$R_{\text{wind}}$**: $\text{clamp}\left(\frac{W_{\text{km/h}}}{3}, \, 0, \, 20\right)$.
 - **$R_{\text{temp}}$**: $+10$ points if $T < 0^\circ\text{C}$ or $T > 40^\circ\text{C}$.
 - **$R_{\text{rain}}$**: $+12$ points for active precipitation (friction loss).
-- **$\epsilon \sim \mathcal{N}(0, 3)$**: Stochastic variance.
+- **$\epsilon \sim \mathcal{N}(0, 3^2)$**: Stochastic variance (mean $0$, standard deviation $\sigma = 3$).
 
 ### Risk Tier & Multiplier Schedule
 
@@ -138,7 +138,7 @@ Where:
 ```
 insurance-risk-profiler/
 ├── app.py                      # Main Streamlit Dashboard Application
-├── requirements.txt            # Pinned dependency requirements
+├── requirements.txt            # Python package requirements
 ├── .env.example                # Environment variables template
 ├── .gitignore                  # Git ignore rules (venv, caches, env)
 ├── LICENSE                     # MIT Open Source License
@@ -164,7 +164,26 @@ insurance-risk-profiler/
 - Python 3.10+ (tested on Python 3.11, 3.12, 3.14)
 - Internet connection (for live weather) or use the built-in offline simulator.
 
-### 2. Launching the Application
+### 2. Installation & Configuration
+```bash
+# 1. Clone the repository
+git clone https://github.com/dharun-y/Insurance-risk-profiler.git
+cd Insurance-risk-profiler
+
+# 2. Create and activate a virtual environment
+python -m venv venv
+.\venv\Scripts\activate        # Windows
+# source venv/bin/activate     # macOS / Linux
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. (Optional) Configure your OpenWeatherMap API key for live weather
+copy .env.example .env         # Windows (or cp .env.example .env on macOS/Linux)
+# Edit .env and replace the placeholder with your key from https://home.openweathermap.org/api_keys
+```
+
+### 3. Launching the Application
 
 #### Option A: 1-Click Launch (Windows)
 Double-click `run.bat` or execute in PowerShell:
@@ -174,13 +193,18 @@ Double-click `run.bat` or execute in PowerShell:
 
 #### Option B: Manual Execution
 ```bash
-# 1. Activate virtual environment
 .\venv\Scripts\activate
-
-# 2. Launch Streamlit
 streamlit run app.py
 ```
-The application will automatically launch in your browser at `http://localhost:8501`.
+The application will launch in your browser at `http://localhost:8501`.
+
+### 4. Cloud Deployment (Streamlit Community Cloud)
+1. Push this repository to GitHub (`.env`, `.streamlit/secrets.toml`, and `venv/` are excluded via `.gitignore`).
+2. Deploy `app.py` on [share.streamlit.io](https://share.streamlit.io) with Python 3.11 or 3.12.
+3. Under **App Settings → Secrets**, add:
+   ```toml
+   OWM_API_KEY = "your_openweathermap_api_key"
+   ```
 
 ---
 
